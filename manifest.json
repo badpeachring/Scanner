@@ -1,0 +1,19 @@
+{
+  "id": "/Scanner/",
+  "name": "Shop Scanner & Compactor",
+  "short_name": "Scanner",
+  "start_url": "/Scanner/",
+  "scope": "/Scanner/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070b12",
+  "theme_color": "#070b12",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230b1220'/%3E%3Crect x='76' y='76' width='360' height='360' rx='36' fill='none' stroke='%2310b981' stroke-width='26' stroke-dasharray='70 40'/%3E%3Cline x1='110' y1='256' x2='402' y2='256' stroke='%23f59e0b' stroke-width='20' stroke-linecap='round'/%3E%3Ccircle cx='256' cy='256' r='44' fill='none' stroke='%2338bdf8' stroke-width='22'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
