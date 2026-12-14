@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang='en'>
+<head>
+  <meta charset='utf-8'>
+  <meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>
+  <title>Scanner — Shop Booth, Printer &amp; Compactor</title>
+  <link rel='manifest' href='./manifest.json?v=1'>
+  <meta name='theme-color' content='#070b12'>
+  <meta name='apple-mobile-web-app-capable' content='yes'>
+  <link rel='stylesheet' href='./styles.css?v=1'>
+</head>
+<body>
+  <div id='toast' class='toast'>Saved</div>
+
+  <header class='topbar'>
+    <div class='top-in'>
+      <div class='top-row'>
+        <div class='brand'>
+          <small>Database &amp; TARDIS Companion</small>
+          <h1>Scanner &amp; Compactor</h1>
+        </div>
+        <div style='display:flex;gap:6px'>
+          <button id='hdr-drive-btn' class='pill'>● Drive</button>
+          <a href='https://badpeachring.github.io/Database/' class='pill gold'>Database</a>
+        </div>
+      </div>
+      <div id='hdr-val-strip' class='val-strip'></div>
+      <div id='status-bar' class='status'>Ready — Lock Location &amp; Owner below to start scanning.</div>
+    </div>
+  </header>
+
+  <main class='wrap'>
+    <!-- STICKY SHOP CONTEXT BAR -->
+    <section class='card'>
+      <div class='g3'>
+        <div>
+          <label class='fl'>Owner (Privacy Wall)</label>
+          <select id='sticky-owner' class='fi'>
+            <option value='work'>Business (TBR)</option>
+            <option value='personal'>Personal (Private)</option>
+          </select>
+        </div>
+        <div>
+          <label class='fl'>Locked Location</label>
+          <input id='sticky-loc' class='fi' placeholder='Shop > Chest > D1'>
+        </div>
+        <div>
+          <label class='fl'>Salvage Source</label>
+          <input id='sticky-src' class='fi' placeholder='e.g. Dryer #1'>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1: PHOTO MEASURE BOOTH (TOOLS, SALVAGE & MYSTERY SCREWS) -->
+    <section id='pane-booth' style='display:flex;flex-direction:column;gap:10px'>
+      <div class='card em'>
+        <div class='ch'>
+          <h2>1. Calibrated Photo Booth</h2>
+          <div style='display:flex;gap:5px'>
+            <button id='btn-dl-mat' class='btn sm gold'>Grid Mat</button>
+            <button id='btn-dl-tags' class='btn sm cyan'>Barcode Stickers</button>
+          </div>
+        </div>
+        <div class='g2'>
+          <label class='btn pri'>📸 Take Booth Photo<input id='booth-cam-in' type='file' accept='image/*' capture='environment' class='hidden'></label>
+          <label class='btn'>🖼 Pick Photo<input id='booth-file-in' type='file' accept='image/*' class='hidden'></label>
+        </div>
+        <div class='stage'>
+          <canvas id='measure-canvas'></canvas>
+          <div id='canvas-hint' class='stage-hint'>Place 1 tool, part, or sample screw on your 100mm Grid Mat.<br>Tap 2 ends of the reference bar, then tap across the item!</div>
+        </div>
+        <div class='g3'>
+          <button id='btn-m-cal' class='btn sm on'>1. Calibrate</button>
+          <button id='btn-m-len' class='btn sm'>2. Length / W</button>
+          <button id='btn-m-hei' class='btn sm'>3. Height</button>
+        </div>
+        <div class='bar-row'>
+          <div style='display:flex;align-items:center;gap:5px'>
+            <span style='color:var(--cyan);font-weight:800'>Ref:</span>
+            <input id='ref-mm-in' type='number' value='100' class='fi' style='width:66px;padding:4px 6px;font-size:12px;text-align:center'>
+            <span style='color:var(--mut)'>mm</span>
+          </div>
+          <span id='dims-readout' style='color:#6ee7b7;font-family:ui-monospace,monospace;font-weight:800'>No dims yet</span>
+          <button id='btn-m-clear' class='btn sm red'>Clear</button>
+        </div>
+        <button id='btn-ai-photo' class='btn pink'>✨ AI Identify &amp; Price Photo (Optional Gemini Key)</button>
+      </div>
+
+      <div class='card'>
+        <div class='ch'>
+          <h2>2. Item &amp; Anti-Duplicate Record</h2>
+          <label style='display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#fde68a;cursor:pointer'>
+            <input id='chk-bulk' type='checkbox'> Mystery Screw / Box Lot
+          </label>
+        </div>
+        <div class='g2'>
+          <div>
+            <label class='fl'>Domain</label>
+            <select id='f-domain' class='fi'>
+              <option value='tools'>Tools (Business $)</option>
+              <option value='salvage'>Salvage &amp; Parts</option>
+              <option value='pantry'>Food Pantry</option>
+              <option value='world_props'>3D World Props</option>
+            </select>
+          </div>
+          <div>
+            <label class='fl'>Condition</label>
+            <select id='f-cond' class='fi'>
+              <option value='Good'>Good</option>
+              <option value='New'>New</option>
+              <option value='Used'>Used</option>
+              <option value='Salvaged'>Salvaged</option>
+              <option value='Needs Repair'>Needs Repair</option>
+            </select>
+          </div>
+        </div>
+        <div class='g2'>
+          <div>
+            <label class='fl'>Asset Tag / Box ID</label>
+            <div style='display:flex;gap:5px'>
+              <input id='f-tag' class='fi' placeholder='TBR-001 or BOX-014'>
+              <button id='btn-next-tag' class='btn sm cyan' title='Next Tag'>Auto</button>
+            </div>
+          </div>
+          <div>
+            <label class='fl'>Serial # (Hard Dup Guard)</label>
+            <input id='f-serial' class='fi' placeholder='Tool Serial #'>
+          </div>
+        </div>
+        <div>
+          <label class='fl'>Item Name</label>
+          <input id='f-name' class='fi' placeholder='e.g. M18 Fuel Impact Driver or Mystery Wood Screw Sample'>
+        </div>
+        <div class='g2'>
+          <input id='f-brand' class='fi' placeholder='Brand (Milwaukee, DeWalt...)'>
+          <input id='f-model' class='fi' placeholder='Model # (2953-20...)'>
+        </div>
+
+        <!-- BULK SCREW WEIGHT-COUNT CALCULATOR -->
+        <div id='bulk-panel' class='card gd hidden' style='background:#130e06'>
+          <div class='ch'><h2 style='color:#fde68a'>⚖️ 1-Screw Sample Weight-Count Calculator</h2></div>
+          <div style='font-size:11px;color:#cbd5e1'>Photo 1 sample screw above, then weigh a small sample (e.g. 10 screws) + the full box net weight to calculate exact count!</div>
+          <div class='g3'>
+            <div><label class='fl'>Sample Qty</label><input id='bulk-sample-n' type='number' value='10' class='fi'></div>
+            <div><label class='fl'>Sample (g)</label><input id='bulk-sample-g' type='number' step='0.1' placeholder='28.5' class='fi'></div>
+            <div><label class='fl'>Box Net (g)</label><input id='bulk-total-g' type='number' step='0.1' placeholder='420' class='fi'></div>
+          </div>
+          <div class='g2'>
+            <button id='btn-calc-wt' class='btn sm gold'>Calculate Exact Qty</button>
+            <label style='display:flex;align-items:center;gap:6px;font-size:11px;color:#e2e8f0'><input id='bulk-approx-chk' type='checkbox' checked> Mark Qty Approx</label>
+          </div>
+        </div>
+
+        <div class='g3'>
+          <div><label class='fl'>Qty</label><input id='f-qty' type='number' value='1' min='1' class='fi'></div>
+          <div><label class='fl' style='color:#6ee7b7'>Verified $ (ea)</label><input id='f-price' type='number' step='0.01' placeholder='Blank=AI' class='fi'></div>
+          <div><label class='fl' style='color:#fde68a'>New Repl $</label><input id='f-repl' type='number' step='0.01' placeholder='Optional' class='fi'></div>
+        </div>
+        <div class='g2'>
+          <input id='f-barcode' class='fi' placeholder='Barcode / UPC'>
+          <input id='f-notes' class='fi' placeholder='Specs / Notes (30A, 12V...)'>
+        </div>
+        <button id='btn-save-item' class='btn pri' style='padding:12px;font-size:13px'>💾 Save Clean Record (With Dup Check)</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: PANTRY & RAPID BARCODE / VOICE DUMP -->
+    <section id='pane-pantry' class='hidden' style='display:flex;flex-direction:column;gap:10px'>
+      <div class='card cy'>
+        <div class='ch'>
+          <h2>Live Barcode &amp; Asset-Tag Scanner</h2>
+          <button id='btn-toggle-cam' class='btn sm cyan'>Start Camera</button>
+        </div>
+        <div id='barcode-wrap' class='bwrap hidden'>
+          <video id='barcode-video' playsinline muted></video>
+          <div class='laser'></div>
+        </div>
+        <div id='barcode-result' style='font-size:11px;font-family:ui-monospace,monospace;color:#fde68a'>Scans food UPCs (OpenFoodFacts), tool barcodes, AND your printed TBR-### / BOX-### stickers!</div>
+      </div>
+
+      <div class='card gd'>
+        <div class='ch'><h2>Rapid Multi-Line Drawer / Pantry Dump</h2></div>
+        <div style='font-size:11px;color:#cbd5e1'>Dictate or type 1 item per line. Every line inherits Locked Owner, Location &amp; Salvage Source. Tools stay Unpriced ($0) until verified or AI-appraised.</div>
+        <textarea id='rapid-text' rows='6' class='fi' style='font-family:ui-monospace,monospace;font-size:12px' placeholder='Milwaukee M18 Impact Driver 2953-20&#10;DeWalt 12in Miter Saw DWS779 $399&#10;4x 30A Blade Fuse 12V&#10;6x 15oz Black Beans&#10;120x Assorted Wood Screws $14'></textarea>
+        <div class='g2'>
+          <select id='rapid-domain' class='fi'>
+            <option value='auto'>Auto-Sort Each Line</option>
+            <option value='tools'>Force: Tools ($)</option>
+            <option value='salvage'>Force: Salvage</option>
+            <option value='pantry'>Force: Pantry</option>
+          </select>
+          <button id='btn-rapid-add' class='btn gold'>⚡ Add All Lines</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: HP 4200e PRINTER INBOX & MULTI-PAGE DOC STUDIO -->
+    <section id='pane-docs' class='hidden' style='display:flex;flex-direction:column;gap:10px'>
+      <div class='card cy'>
+        <div class='ch'><h2>HP 4200e Printer Watch Inbox</h2></div>
+        <div style='font-size:11px;color:#cbd5e1;line-height:1.45'>Point your HP 4200e <b>Scan to Google Drive</b> at a folder named <b>_Scanner_Inbox</b>. Drop stacks of paper in the feeder, then tap Pull below to auto-OCR, compact &amp; route them straight into your Database!</div>
+        <div class='g2'>
+          <button id='btn-pull-work-inbox' class='btn gold'>🖨 Pull Work Inbox (TBR)</button>
+          <button id='btn-pull-pers-inbox' class='btn cyan'>🖨 Pull Personal Inbox</button>
+        </div>
+        <div id='printer-status' style='font-size:11px;font-family:ui-monospace,monospace;color:#6ee7b7'>Idle — Connect Work or Personal Drive in Sync tab first.</div>
+      </div>
+
+      <div class='card'>
+        <div class='ch'><h2>Camera Document &amp; PDF Compactor</h2></div>
+        <div class='g2'>
+          <label class='btn pri'>📄 Scan Pages (Camera)<input id='doc-cam-in' type='file' accept='image/*' capture='environment' class='hidden'></label>
+          <label class='btn'>📥 Import PDFs / Scans<input id='doc-file-in' type='file' accept='image/*,.pdf,application/pdf' multiple class='hidden'></label>
+        </div>
+        <div id='doc-prog' class='hidden' style='font-size:11px;font-family:ui-monospace,monospace;color:#fde68a;padding:6px;background:#060a12;border-radius:8px'></div>
+        <div id='doc-list' style='display:flex;flex-direction:column;gap:8px'></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: COMPACTION ENGINE & AI CONTACT SHEET PACKER -->
+    <section id='pane-pack' class='hidden' style='display:flex;flex-direction:column;gap:10px'>
+      <div class='card pk'>
+        <div class='ch'><h2>AI Appraisal &amp; Database Compactor</h2></div>
+        <div class='g2'>
+          <button id='btn-contact-sheet' class='btn pink'>🧩 Pack AI Contact Sheet (16)</button>
+          <button id='btn-import-prices' class='btn cyan'>🤖 Import AI Prices JSON</button>
+        </div>
+        <div class='g3'>
+          <button id='btn-push-work-bundle' class='btn sm gold'>Push Work -> TBR</button>
+          <button id='btn-push-pers-bundle' class='btn sm pri'>Push All -> Personal</button>
+          <button id='btn-dl-csv' class='btn sm'>Export CSV ($)</button>
+        </div>
+        <div class='g2'>
+          <button id='btn-dl-bundle' class='btn sm'>⬇ Download Compact Bundle</button>
+          <button id='btn-copy-ai-text' class='btn sm'>📋 Copy AI Text List</button>
+        </div>
+        <div style='font-size:10px;color:#cbd5e1'><b>Privacy Lock:</b> <i>Push Work -> TBR</i> ONLY exports Business Tools &amp; Business Salvage to <code>TBR_Work_Database</code>. Personal &amp; Pantry items are strictly blocked.</div>
+      </div>
+
+      <div class='card'>
+        <div class='g2'>
+          <select id='pack-owner-filter' class='fi'>
+            <option value='all'>All Owners (Master View)</option>
+            <option value='work'>Business (TBR) Only</option>
+            <option value='personal'>Personal Only</option>
+          </select>
+          <select id='pack-price-filter' class='fi'>
+            <option value='all'>All Price Tiers</option>
+            <option value='unpriced'>Needs Pricing / Est</option>
+            <option value='verified'>Verified &amp; AI Only</option>
+          </select>
+        </div>
+        <input id='pack-search' type='search' class='fi' placeholder='Search tag, brand, model, bin, appliance...'>
+        <div id='pack-domain-tabs' class='chip-row'></div>
+        <div id='salvage-chips' class='hidden' style='padding:8px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.3);border-radius:10px'></div>
+        <div id='pack-items-list' style='display:flex;flex-direction:column;gap:8px'></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: DUAL-ACCOUNT DRIVE SYNC & AI KEY -->
+    <section id='pane-sync' class='hidden' style='display:flex;flex-direction:column;gap:10px'>
+      <div class='card gd'>
+        <div class='ch'><h2>Work Drive (The Bespoke Renewal)</h2></div>
+        <div id='sync-work-status' style='font-size:11px;font-family:ui-monospace,monospace;color:#fde68a'>Not connected — Locked strictly to thebespokerenewal@gmail.com</div>
+        <div style='font-size:11px;color:#cbd5e1'>Feeds <b>Lay A Weigh®</b> &amp; Work Database. Only Business Tools, Business Salvage &amp; Work Docs can ever upload here.</div>
+        <div class='g2'>
+          <button id='btn-auth-work' class='btn gold'>Connect Work Drive</button>
+          <button id='btn-signout-work' class='btn red'>Disconnect Work</button>
+        </div>
+      </div>
+
+      <div class='card cy'>
+        <div class='ch'><h2>Personal 5 TB Drive (Master Key)</h2></div>
+        <div id='sync-pers-status' style='font-size:11px;font-family:ui-monospace,monospace;color:#bae6fd'>Not connected — Locked strictly to sethmcnab13@gmail.com</div>
+        <div style='font-size:11px;color:#cbd5e1'>Holds Personal Pantry, Personal Salvage, Full Master Backups &amp; 3D `.glb`s. Share <code>TBR_Work_Database</code> to this Gmail so Database sees everything in 1 login!</div>
+        <div class='g2'>
+          <button id='btn-auth-pers' class='btn cyan'>Connect Personal Drive</button>
+          <button id='btn-signout-pers' class='btn red'>Disconnect Personal</button>
+        </div>
+      </div>
+
+      <div class='card pk'>
+        <div class='ch'><h2>Optional Gemini Vision API Key</h2></div>
+        <div style='font-size:11px;color:#cbd5e1'>Stored ONLY on your phone. Leave blank to use the free <b>Pack AI Contact Sheet</b> workflow with Gemini chat!</div>
+        <input id='gemini-key-in' type='password' class='fi' placeholder='Paste AIza... Gemini API key'>
+        <button id='btn-save-gemini' class='btn pink'>Save Key Locally</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- BOTTOM NAV -->
+  <nav class='bnav'>
+    <div class='nav-in'>
+      <button data-nav='booth' class='nbtn on'>📸 Booth</button>
+      <button data-nav='pantry' class='nbtn'>🥫 Pantry</button>
+      <button data-nav='docs' class='nbtn'>🖨 Docs</button>
+      <button data-nav='pack' class='nbtn'>📦 Pack</button>
+      <button data-nav='sync' class='nbtn'>☁ Sync</button>
+    </div>
+  </nav>
+
+  <!-- MULTI-PAGE CAMERA DOCUMENT STUDIO MODAL -->
+  <div id='doc-studio-modal' class='modal'>
+    <div class='sheet'>
+      <div class='ch'><h2>Multi-Page Scan Studio</h2><button id='st-close' class='btn sm red'>✕</button></div>
+      <div class='stage' style='min-height:200px'><img id='st-preview' style='max-width:100%;max-height:280px;display:block'></div>
+      <div id='st-strip' class='pstrip'></div>
+      <div class='g4'>
+        <button id='st-f-orig' class='btn sm'>Original</button>
+        <button id='st-f-doc' class='btn sm on'>Crisp Doc</button>
+        <button id='st-f-bw' class='btn sm'>B&amp;W</button>
+        <button id='st-rot' class='btn sm'>Rotate</button>
+      </div>
+      <div class='g2'>
+        <input id='st-title' class='fi' placeholder='Doc Title (auto if blank)'>
+        <select id='st-folder' class='fi'>
+          <option>01_Historical</option><option>02_Bids_&amp;_Specs</option><option>03_Diagnostics</option><option>04_Contracts</option><option>05_General</option><option>Receipts</option><option>Taxes_&amp;_Legal</option>
+        </select>
+      </div>
+      <input id='st-tag' class='fi' placeholder='Facility / Tag (optional)'>
+      <div id='st-prog' class='hidden' style='font-size:11px;font-family:ui-monospace,monospace;color:#fde68a'></div>
+      <div class='g2'>
+        <label class='btn'>+ Add Page<input id='st-add-page' type='file' accept='image/*' capture='environment' class='hidden'></label>
+        <button id='st-save-pdf' class='btn pri'>Compact &amp; Save PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANTI-DUPLICATE TOOL WARNING MODAL -->
+  <div id='dup-modal' class='modal'>
+    <div class='sheet'>
+      <div class='ch'><h2 id='dup-title' style='color:#fca5a5'>⚠️ Possible Duplicate Detected</h2></div>
+      <div id='dup-msg' style='font-size:12px;color:#e2e8f0;line-height:1.45'></div>
+      <div id='dup-existing-box' class='item-card'></div>
+      <div class='g3'>
+        <button id='dup-cancel' class='btn red'>Cancel (Skip)</button>
+        <button id='dup-plus1' class='btn cyan'>+1 Qty Existing</button>
+        <button id='dup-force' class='btn gold'>Save Separate</button>
+      </div>
+    </div>
+  </div>
+
+  <script src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'></script>
+  <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
+  <script type='module' src='./scanner-app.js?v=1'></script>
+  <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=1').catch(()=>{});</script>
+</body>
+</html>
