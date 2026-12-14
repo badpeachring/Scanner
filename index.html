@@ -74,8 +74,8 @@
         <div class='bar-row'>
           <div style='display:flex;align-items:center;gap:5px'>
             <span style='color:var(--cyan);font-weight:800'>Ref:</span>
-            <input id='ref-mm-in' type='number' value='100' class='fi' style='width:66px;padding:4px 6px;font-size:12px;text-align:center'>
-            <span style='color:var(--mut)'>mm</span>
+            <input id='ref-mm-in' type='number' value='4' step='0.1' class='fi' style='width:62px;padding:4px 6px;font-size:12px;text-align:center'>
+            <select id='ref-unit-sel' class='fi' style='width:56px;padding:4px;font-size:11px'><option value='in'>in</option><option value='mm'>mm</option><option value='cm'>cm</option></select>
           </div>
           <span id='dims-readout' style='color:#6ee7b7;font-family:ui-monospace,monospace;font-weight:800'>No dims yet</span>
           <button id='btn-m-clear' class='btn sm red'>Clear</button>
