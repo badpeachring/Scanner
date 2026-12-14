@@ -1,6 +1,6 @@
 import { DOMAINS, createScannerStore, parseQuickLine, normalizePriceStatus, savePhoto, readPhoto } from './scanner-store.js?v=1';
 import { createDualDrive } from './scanner-drive.js?v=1';
-import { createPhotoBooth, downloadGridMat, downloadAssetStickerSheet } from './scanner-booth.js?v=1';
+import { createPhotoBooth } from './scanner-booth.js?v=2';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
