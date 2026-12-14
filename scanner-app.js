@@ -50,7 +50,7 @@ $('hdr-drive-btn').onclick = () => showTab('sync');
 
 // === 1. PHOTO MEASUREMENT BOOTH & STICKERS ===
 const booth = createPhotoBooth({
-  canvasEl: $('measure-canvas'), hintEl: $('canvas-hint'), refInputEl: $('ref-mm-in'), readoutEl: $('dims-readout'), onStatus: setStatus
+  canvasEl: $('measure-canvas'), hintEl: $('canvas-hint'), refInputEl: $('ref-mm-in'), refUnitEl: $('ref-unit-sel'), readoutEl: $('dims-readout'), onStatus: setStatus
 });
 function syncMeasureBtns(m) {
   booth.setMode(m);
@@ -61,16 +61,10 @@ $('btn-m-len').onclick = () => syncMeasureBtns('len');
 $('btn-m-hei').onclick = () => syncMeasureBtns('hei');
 $('btn-m-clear').onclick = () => booth.clearMeasurements();
 $('ref-mm-in').oninput = () => booth.recompute();
+$('ref-unit-sel').onchange = () => booth.recompute();
 $('booth-cam-in').onchange = e => { booth.loadFile(e.target.files?.[0], syncMeasureBtns); e.target.value = ''; };
 $('booth-file-in').onchange = e => { booth.loadFile(e.target.files?.[0], syncMeasureBtns); e.target.value = ''; };
 $('measure-canvas').addEventListener('pointerdown', e => booth.handleTap(e, syncMeasureBtns));
-$('btn-dl-mat').onclick = () => { downloadGridMat(); toast('Downloaded 8.5x11" 100mm Grid Mat!'); };
-$('btn-dl-tags').onclick = () => {
-  const prefix = $('chk-bulk').checked ? 'BOX' : ($('sticky-owner').value === 'work' ? 'TBR' : 'PER');
-  const next = parseInt(store.nextAssetTag(prefix).split('-')[1], 10) || 1;
-  downloadAssetStickerSheet(prefix, next);
-  toast('Downloaded 36 Scannable ' + prefix + ' Barcode Stickers!');
-};
 
 // Bulk Screw Lot + Weight-Count Calculator
 $('chk-bulk').onchange = () => {
