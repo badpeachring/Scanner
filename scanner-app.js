@@ -1,6 +1,6 @@
-import { DOMAINS, createScannerStore, parseQuickLine, normalizePriceStatus, savePhoto, readPhoto } from './scanner-store.js?v=1';
-import { createDualDrive } from './scanner-drive.js?v=1';
-import { createPhotoBooth } from './scanner-booth.js?v=2';
+import { DOMAINS, createScannerStore, parseQuickLine, normalizePriceStatus, savePhoto, readPhoto } from './scanner-store.js?v=3';
+import { createDualDrive } from './scanner-drive.js?v=3';
+import { createPhotoBooth } from './scanner-booth.js?v=3';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,13 +27,17 @@ $('sticky-owner').onchange = () => localStorage.setItem('sc_owner', $('sticky-ow
 $('sticky-loc').oninput = () => localStorage.setItem('sc_loc', $('sticky-loc').value);
 $('sticky-src').oninput = () => localStorage.setItem('sc_src', $('sticky-src').value);
 
+let editingItemId = null;
+
 function renderValuation() {
   const s = store.getSummary();
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const todayCnt = store.getItems().filter(x => (x.createdAt || 0) >= todayStart.getTime()).length;
   const fmt = n => '$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   $('hdr-val-strip').innerHTML = `
     <div class='vcard'><small style='color:#6ee7b7'>✅ Verified</small><b>${fmt(s.verified)}</b><span>TBR Tools: ${fmt(s.workTools)}</span></div>
     <div class='vcard'><small style='color:#fde68a'>🤖 AI / Est</small><b>${fmt(s.aiEst)}</b><span>Salvage: ${fmt(s.salvageTot)}</span></div>
-    <div class='vcard'><small style='color:#fca5a5'>Needs Price</small><b>${s.unpriced} items</b><span>Total: ${s.totalCount}</span></div>`;
+    <div class='vcard'><small style='color:#fca5a5'>Needs Price</small><b>${s.unpriced} items</b><span>Today: +${todayCnt} | All: ${s.totalCount}</span></div>`;
 }
 
 // === TABS ===
@@ -48,7 +52,7 @@ function showTab(t) {
 document.querySelectorAll('.nbtn').forEach(b => b.onclick = () => showTab(b.dataset.nav));
 $('hdr-drive-btn').onclick = () => showTab('sync');
 
-// === 1. PHOTO MEASUREMENT BOOTH & STICKERS ===
+// === 1. PHOTO MEASUREMENT BOOTH ===
 const booth = createPhotoBooth({
   canvasEl: $('measure-canvas'), hintEl: $('canvas-hint'), refInputEl: $('ref-mm-in'), refUnitEl: $('ref-unit-sel'), readoutEl: $('dims-readout'), onStatus: setStatus
 });
@@ -118,18 +122,46 @@ $('btn-ai-photo').onclick = async () => {
   } catch (e) { setStatus('AI Vision Error: ' + e.message); }
 };
 
-// Save Item + Anti-Duplicate Guard
+// Save / Update Item + Anti-Duplicate Guard
 let pendingCand = null, pendingDupExisting = null;
+function clearBoothForm() {
+  editingItemId = null;
+  $('btn-save-item').textContent = '💾 Save Clean Record (With Dup Check)';
+  ['f-tag', 'f-serial', 'f-name', 'f-brand', 'f-model', 'f-price', 'f-repl', 'f-barcode', 'f-notes'].forEach(id => { $(id).value = ''; });
+  $('f-qty').value = '1'; $('chk-bulk').checked = false; $('bulk-panel').classList.add('hidden');
+  booth.resetPhoto();
+}
+function loadItemForEdit(it) {
+  editingItemId = it.id;
+  $('sticky-owner').value = it.owner || 'work';
+  $('sticky-loc').value = it.location || '';
+  $('sticky-src').value = it.salvageSource || '';
+  $('f-domain').value = it.domain || 'salvage';
+  $('f-cond').value = it.condition || 'Good';
+  $('f-tag').value = it.assetTag || '';
+  $('f-serial').value = it.serialNum || '';
+  $('f-name').value = it.name || '';
+  $('f-brand').value = it.brand || '';
+  $('f-model').value = it.modelNum || '';
+  $('f-qty').value = String(it.qty || 1);
+  $('f-price').value = it.unitValue ? String(it.unitValue) : '';
+  $('f-repl').value = it.replacementValue ? String(it.replacementValue) : '';
+  $('f-barcode').value = it.barcode || '';
+  $('f-notes').value = it.notes || '';
+  $('btn-save-item').textContent = '✅ Update Existing Record';
+  showTab('booth');
+  setStatus('Editing: ' + it.name + ' (tap Update to save changes)');
+}
+
 async function commitItem(rec) {
   if (booth.getThumbUrl()) {
-    const pk = 'ph_' + Date.now().toString(36);
+    const pk = rec.photoKey || ('ph_' + Date.now().toString(36));
     await savePhoto(pk, booth.getThumbUrl());
     rec.photoKey = pk;
   }
+  rec.syncedAt = 0;
   await store.saveItem(rec);
-  ['f-tag', 'f-serial', 'f-name', 'f-brand', 'f-model', 'f-price', 'f-repl', 'f-barcode', 'f-notes'].forEach(id => { $(id).value = ''; });
-  $('f-qty').value = '1'; $('chk-bulk').checked = false; $('bulk-panel').classList.add('hidden');
-  booth.resetPhoto(); renderValuation();
+  clearBoothForm(); renderValuation();
   toast('Saved ' + rec.qty + 'x ' + rec.name);
   setStatus('Saved [' + (rec.assetTag || rec.owner.toUpperCase()) + '] ' + rec.name);
 }
@@ -137,39 +169,44 @@ async function commitItem(rec) {
 $('btn-save-item').onclick = async () => {
   const name = $('f-name').value.trim(); if (!name) return toast('Enter an Item Name');
   const domain = $('f-domain').value;
+  const existingEdit = editingItemId ? store.getItems().find(x => x.id === editingItemId) : null;
   const rec = parseQuickLine(name, domain, {
     owner: $('sticky-owner').value, location: $('sticky-loc').value.trim(), salvageSource: $('sticky-src').value.trim(),
     assetTag: $('f-tag').value.trim(), brand: $('f-brand').value.trim(), modelNum: $('f-model').value.trim(),
     serialNum: $('f-serial').value.trim(), barcode: $('f-barcode').value.trim(), condition: $('f-cond').value,
-    notes: $('f-notes').value.trim(), dimsMm: booth.getDimsMm(), qtyApprox: $('chk-bulk').checked && $('bulk-approx-chk').checked
+    notes: $('f-notes').value.trim(), dimsMm: booth.getDimsMm() || existingEdit?.dimsMm || null, qtyApprox: $('chk-bulk').checked && $('bulk-approx-chk').checked
   });
+  if (existingEdit) { rec.id = existingEdit.id; rec.createdAt = existingEdit.createdAt; rec.photoKey = existingEdit.photoKey || ''; }
   rec.qty = Math.max(1, parseInt($('f-qty').value, 10) || 1);
   const pr = $('f-price').value.trim(), rp = $('f-repl').value.trim();
   if (pr !== '' && !isNaN(parseFloat(pr))) { rec.unitValue = +parseFloat(pr).toFixed(2); rec.priceStatus = 'verified'; rec.valueEstimated = false; }
+  else if (existingEdit) { rec.unitValue = existingEdit.unitValue; rec.priceStatus = existingEdit.priceStatus; }
   if (rp !== '' && !isNaN(parseFloat(rp))) rec.replacementValue = +parseFloat(rp).toFixed(2);
 
-  const dup = store.findDuplicate(rec);
-  if (dup) {
-    pendingCand = rec; pendingDupExisting = dup.existing;
-    $('dup-title').textContent = dup.level === 'hard' ? '🛑 Hard Duplicate Blocked' : '⚠️ Possible Duplicate Found';
-    $('dup-msg').textContent = dup.reason + '. Check the existing item below before saving:';
-    const ex = dup.existing;
-    $('dup-existing-box').innerHTML = `<div class='item-top'><img id='dup-ex-img' class='item-thumb'><div class='item-meta'><b>${esc([ex.brand, ex.name].filter(Boolean).join(' '))}</b><div class='sub'>${esc(ex.assetTag || ex.owner.toUpperCase())} • Qty ${ex.qty} • $${Number(ex.unitValue || 0).toFixed(2)}</div><div class='loc'>📍 ${esc(ex.location || 'No location')}</div></div></div>`;
-    if (ex.photoKey) readPhoto(ex.photoKey).then(u => { if (u && $('dup-ex-img')) $('dup-ex-img').src = u; });
-    $('dup-force').classList.toggle('hidden', dup.level === 'hard');
-    $('dup-modal').classList.add('open');
-    return;
+  if (!existingEdit) {
+    const dup = store.findDuplicate(rec);
+    if (dup) {
+      pendingCand = rec; pendingDupExisting = dup.existing;
+      $('dup-title').textContent = dup.level === 'hard' ? '🛑 Hard Duplicate Blocked' : '⚠️ Possible Duplicate Found';
+      $('dup-msg').textContent = dup.reason + '. Check the existing item below before saving:';
+      const ex = dup.existing;
+      $('dup-existing-box').innerHTML = `<div class='item-top'><img id='dup-ex-img' class='item-thumb'><div class='item-meta'><b>${esc([ex.brand, ex.name].filter(Boolean).join(' '))}</b><div class='sub'>${esc(ex.assetTag || ex.owner.toUpperCase())} • Qty ${ex.qty} • $${Number(ex.unitValue || 0).toFixed(2)}</div><div class='loc'>📍 ${esc(ex.location || 'No location')}</div></div></div>`;
+      if (ex.photoKey) readPhoto(ex.photoKey).then(u => { if (u && $('dup-ex-img')) $('dup-ex-img').src = u; });
+      $('dup-force').classList.toggle('hidden', dup.level === 'hard');
+      $('dup-modal').classList.add('open');
+      return;
+    }
   }
   await commitItem(rec);
 };
 $('dup-cancel').onclick = () => { pendingCand = null; $('dup-modal').classList.remove('open'); };
 $('dup-plus1').onclick = async () => {
-  if (pendingDupExisting) { pendingDupExisting.qty = (pendingDupExisting.qty || 1) + (pendingCand?.qty || 1); await store.saveItem(pendingDupExisting); renderValuation(); toast('Updated Qty -> ' + pendingDupExisting.qty + 'x'); }
+  if (pendingDupExisting) { pendingDupExisting.qty = (pendingDupExisting.qty || 1) + (pendingCand?.qty || 1); pendingDupExisting.syncedAt = 0; await store.saveItem(pendingDupExisting); renderValuation(); toast('Updated Qty -> ' + pendingDupExisting.qty + 'x'); }
   pendingCand = null; $('dup-modal').classList.remove('open');
 };
 $('dup-force').onclick = async () => { const c = pendingCand; pendingCand = null; $('dup-modal').classList.remove('open'); if (c) await commitItem(c); };
 
-// === 2. LIVE BARCODE / ASSET TAG SCANNER & RAPID DUMP ===
+// === 2. LIVE BARCODE SCANNER & RAPID DUMP ===
 let bStream = null, bTimer = 0, lastCode = '', lastAt = 0;
 function stopBarcodeCam() {
   if (bTimer) { clearInterval(bTimer); bTimer = 0; }
@@ -198,12 +235,10 @@ $('btn-toggle-cam').onclick = async () => {
             $('barcode-result').textContent = '🛑 ALREADY SCANNED TOOL: ' + ex.name + ' (' + (ex.assetTag || raw) + ') @ ' + (ex.location || '?');
             toast('Already Scanned: ' + ex.name);
           } else {
-            ex.qty = (ex.qty || 1) + 1; await store.saveItem(ex); renderValuation();
+            ex.qty = (ex.qty || 1) + 1; ex.syncedAt = 0; await store.saveItem(ex); renderValuation();
             $('barcode-result').textContent = '✅ +1 Qty -> ' + ex.name + ' (Now ' + ex.qty + 'x)';
             toast('+1 ' + ex.name);
           }
-        } else if (/^(TBR|BOX|PER)-\d+/i.test(raw)) {
-          $('f-tag').value = raw.toUpperCase(); showTab('booth'); toast('Loaded Asset Tag ' + raw.toUpperCase());
         } else {
           $('f-barcode').value = raw;
           $('barcode-result').textContent = 'Looking up barcode ' + raw + '...';
@@ -279,11 +314,11 @@ async function ocrPdfBlob(blob, onProg) {
 }
 
 async function pullPrinterInbox(vaultKey) {
-  if (!drive.isConn(vaultKey)) { showTab('sync'); return toast('Connect ' + vaultKey + ' Drive first!'); }
+  if (!drive.isConn(vaultKey)) { showTab('sync'); return toast('Reconnect ' + vaultKey + ' Drive in Sync first!'); }
   const st = $('printer-status'); st.textContent = 'Checking _Scanner_Inbox on ' + vaultKey + ' Drive...';
   try {
-    const { inboxId, files } = await drive.listPrinterInbox(vaultKey);
-    if (!files.length) { st.textContent = 'Inbox empty — scan papers from HP 4200e into _Scanner_Inbox.'; return; }
+    const { inboxId, files, totalInFolder } = await drive.listPrinterInbox(vaultKey);
+    if (!files.length) { st.textContent = totalInFolder ? ('All ' + totalInFolder + ' file(s) in _Scanner_Inbox already imported!') : 'Inbox empty — scan papers from HP 4200e into _Scanner_Inbox.'; return; }
     for (let i = 0; i < files.length; i++) {
       const f = files[i]; st.textContent = 'Processing ' + (i + 1) + '/' + files.length + ': ' + f.name;
       const blob = await drive.downloadDriveBlob(vaultKey, f.id);
@@ -297,7 +332,7 @@ async function pullPrinterInbox(vaultKey) {
       await drive.archiveInboxFile(vaultKey, f.id, inboxId);
       await store.saveDoc({ id: 'doc_' + Date.now() + '_' + i, owner: vaultKey, title: f.name.replace(/\.[^.]+$/, ''), folder: '05_General', tag: 'HP-4200e', pages, text, driveId: f.id, driveLink: 'https://drive.google.com/file/d/' + f.id + '/view', date: new Date().toLocaleDateString('en-US') });
     }
-    st.textContent = '✅ Pulled, OCRed & archived ' + files.length + ' HP 4200e scan(s)!';
+    st.textContent = '✅ Pulled & OCRed ' + files.length + ' HP 4200e scan(s)! Tap Push in Pack to send to Database.';
     renderDocsList(); toast('Pulled ' + files.length + ' printer scans!');
   } catch (e) { st.textContent = 'Printer Pull Error: ' + e.message; }
 }
@@ -398,6 +433,7 @@ function renderPackList() {
     const ps = normalizePriceStatus(it), tot = Number(it.qty || 1) * Number(it.unitValue || 0);
     const bdg = ps === 'verified' ? '✅ Verified' : (ps === 'ai' ? '🤖 AI' : (ps === 'estimated' ? '⚠️ Est' : '❓ Unpriced'));
     const col = (ps === 'verified' || ps === 'ai') ? '#6ee7b7' : (ps === 'estimated' ? '#fde68a' : '#fca5a5');
+    const syncMark = it.syncedAt ? ' • ☁️ Synced' : '';
     const card = document.createElement('div'); card.className = 'item-card';
     const top = document.createElement('div'); top.className = 'item-top';
     if (it.photoKey) {
@@ -406,7 +442,7 @@ function renderPackList() {
     }
     const meta = document.createElement('div'); meta.className = 'item-meta';
     meta.innerHTML = `<b>${esc([it.brand, it.name].filter(Boolean).join(' '))}</b>
-      <div class='sub'>${it.owner === 'work' ? '💼 TBR' : '🔒 PERS'} • ${esc(it.domain.toUpperCase())}${it.assetTag ? ' • ' + esc(it.assetTag) : ''}${it.modelNum ? ' • #' + esc(it.modelNum) : ''}</div>
+      <div class='sub'>${it.owner === 'work' ? '💼 TBR' : '🔒 PERS'} • ${esc(it.domain.toUpperCase())}${it.assetTag ? ' • ' + esc(it.assetTag) : ''}${it.modelNum ? ' • #' + esc(it.modelNum) : ''}${syncMark}</div>
       ${it.location ? `<div class='loc'>📍 ${esc(it.location)}${it.salvageSource ? ' • From ' + esc(it.salvageSource) : ''}</div>` : ''}
       ${Array.isArray(it.dimsMm) ? `<div style='font-size:10px;color:#6ee7b7;font-family:ui-monospace,monospace'>📐 ${it.dimsMm.join('×')}mm</div>` : ''}`;
     const pr = document.createElement('div'); pr.className = 'item-price';
@@ -414,10 +450,11 @@ function renderPackList() {
     top.append(meta, pr); card.appendChild(top);
     const acts = document.createElement('div'); acts.className = 'item-acts';
     const mk = (t, c, fn) => { const b = document.createElement('button'); b.className = 'btn sm ' + c; b.textContent = t; b.onclick = fn; return b; };
-    acts.append(mk('-1', '', async () => { if (it.qty > 1) { it.qty--; await store.saveItem(it); renderPackList(); } }),
-      mk('+1', '', async () => { it.qty++; await store.saveItem(it); renderPackList(); }),
-      mk('Verify $', 'cyan', async () => { const v = prompt('Verified Unit USD for ' + it.name + ':', String(it.unitValue || '')); if (v !== null && !isNaN(parseFloat(v))) { it.unitValue = +parseFloat(v).toFixed(2); it.priceStatus = 'verified'; await store.saveItem(it); renderPackList(); } }),
-      mk(it.owner === 'work' ? 'Move Pers' : 'Move TBR', 'gold', async () => { if (it.domain === 'pantry') return toast('Pantry stays strictly Personal'); it.owner = it.owner === 'work' ? 'personal' : 'work'; await store.saveItem(it); renderPackList(); }),
+    acts.append(mk('-1', '', async () => { if (it.qty > 1) { it.qty--; it.syncedAt = 0; await store.saveItem(it); renderPackList(); } }),
+      mk('+1', '', async () => { it.qty++; it.syncedAt = 0; await store.saveItem(it); renderPackList(); }),
+      mk('Edit', '', () => loadItemForEdit(it)),
+      mk('Verify $', 'cyan', async () => { const v = prompt('Verified Unit USD for ' + it.name + ':', String(it.unitValue || '')); if (v !== null && !isNaN(parseFloat(v))) { it.unitValue = +parseFloat(v).toFixed(2); it.priceStatus = 'verified'; it.syncedAt = 0; await store.saveItem(it); renderPackList(); } }),
+      mk(it.owner === 'work' ? 'Move Pers' : 'Move TBR', 'gold', async () => { if (it.domain === 'pantry') return toast('Pantry stays strictly Personal'); it.owner = it.owner === 'work' ? 'personal' : 'work'; it.syncedAt = 0; await store.saveItem(it); renderPackList(); }),
       mk('X', 'red', async () => { await store.deleteItem(it.id); renderPackList(); }));
     card.appendChild(acts); el.appendChild(card);
   });
@@ -456,13 +493,19 @@ $('btn-push-work-bundle').onclick = async () => {
   try {
     const b = store.buildCompactedBundle('work');
     const res = await drive.pushCompactedBundle('work', b);
-    toast('💼 Pushed ' + res.count + ' Work items -> TBR_Work_Database (Personal blocked!)');
+    const now = Date.now();
+    for (const it of b.items) { it.syncedAt = now; await store.saveItem(it); }
+    renderPackList();
+    toast('💼 Pushed ' + res.count + ' Work items -> TBR_Work_Database!');
   } catch (e) { showTab('sync'); toast(e.message); }
 };
 $('btn-push-pers-bundle').onclick = async () => {
   try {
     const b = store.buildCompactedBundle('personal');
     const res = await drive.pushCompactedBundle('personal', b);
+    const now = Date.now();
+    for (const it of b.items) { it.syncedAt = now; await store.saveItem(it); }
+    renderPackList();
     toast('🔒 Pushed ' + res.count + ' Master items -> Personal 5TB Vault!');
   } catch (e) { showTab('sync'); toast(e.message); }
 };
@@ -471,7 +514,7 @@ $('btn-dl-bundle').onclick = () => {
   const b = store.buildCompactedBundle(own);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2)], { type: 'application/json' }));
   a.download = 'scanner-' + own + '-bundle-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
-  toast('Downloaded compacted bundle for Database import!');
+  toast('Downloaded compacted bundle for Database / TARDIS import!');
 };
 $('btn-dl-csv').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([store.exportCsv(getFilteredPack())], { type: 'text/csv' }));
