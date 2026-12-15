@@ -1,21 +1,29 @@
-// Strict Dual-Account Google Drive Client (Reuses Database OAuth Client ID)
-// Work Drive is strictly locked to thebespokerenewal@gmail.com (Lay A Weigh® isolated)
-// Personal Drive is strictly locked to sethmcnab13@gmail.com (Master 5TB Vault)
+// Strict Dual-Account Google Drive Client
+// Uses drive.file (write own app files) + drive.readonly (read HP 4200e _Scanner_Inbox scans)
 
 const CID = '744394455846-q20ai91erndhf77ukrjr04530ergmh5r.apps.googleusercontent.com';
+const SEEN_INBOX_KEY = 'sc_seen_printer_ids_v1';
 const VAULTS = {
   work: {
     id: 'work', label: 'The Bespoke Renewal', email: 'thebespokerenewal@gmail.com',
-    rootFolder: 'TBR_Work_Database', bundleFile: 'tbr-scanner-inbox.json', sessKey: 'sc_drive_work_v1'
+    rootFolder: 'TBR_Work_Database', bundleFile: 'tbr-scanner-inbox.json', sessKey: 'sc_drive_work_v2'
   },
   personal: {
     id: 'personal', label: 'Seth McNab (5TB)', email: 'sethmcnab13@gmail.com',
-    rootFolder: 'Personal_Vault_Database', bundleFile: 'personal-scanner-inbox.json', sessKey: 'sc_drive_pers_v1'
+    rootFolder: 'Personal_Vault_Database', bundleFile: 'personal-scanner-inbox.json', sessKey: 'sc_drive_pers_v2'
   }
 };
 
 export function createDualDrive({ onStatus, onAuthChange }) {
   const sessions = { work: null, personal: null };
+
+  function getSeenInbox() {
+    try { const a = JSON.parse(localStorage.getItem(SEEN_INBOX_KEY) || '[]'); return new Set(Array.isArray(a) ? a : []); } catch { return new Set(); }
+  }
+  function markInboxSeen(fileId) {
+    const s = getSeenInbox(); s.add(fileId);
+    try { localStorage.setItem(SEEN_INBOX_KEY, JSON.stringify([...s].slice(-1000))); } catch {}
+  }
 
   function restore() {
     ['work', 'personal'].forEach(k => {
@@ -48,7 +56,7 @@ export function createDualDrive({ onStatus, onAuthChange }) {
     return new Promise((resolve, reject) => {
       window.google.accounts.oauth2.initTokenClient({
         client_id: CID, hint: v.email,
-        scope: 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive.file',
+        scope: 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly',
         callback: async resp => {
           if (resp.error) { onStatus?.('Auth error: ' + resp.error); return reject(new Error(resp.error)); }
           const info = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + resp.access_token } })).json();
@@ -84,7 +92,7 @@ export function createDualDrive({ onStatus, onAuthChange }) {
   async function ensureFolder(k, name, parentId = '') {
     const pq = parentId ? (` and '` + parentId + `' in parents`) : '';
     const q = encodeURIComponent(`name='${name.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false${pq}`);
-    const r = await dFetch(k, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`);
+    const r = await dFetch(k, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&includeItemsFromAllDrives=true&supportsAllDrives=true`);
     const id = (r ? await r.json() : {}).files?.[0]?.id || '';
     if (id) return id;
     const meta = { name, mimeType: 'application/vnd.google-apps.folder', ...(parentId ? { parents: [parentId] } : {}) };
@@ -133,21 +141,27 @@ export function createDualDrive({ onStatus, onAuthChange }) {
     if (!isConn(k)) throw new Error('Connect ' + VAULTS[k].label + ' first.');
     const inboxId = await ensureFolder(k, '_Scanner_Inbox');
     const q = encodeURIComponent(`'${inboxId}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`);
-    const r = await dFetch(k, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size)`);
+    const r = await dFetch(k, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,size)&includeItemsFromAllDrives=true&supportsAllDrives=true`);
     const data = r ? await r.json() : {};
-    return { inboxId, files: data.files || [] };
+    const seen = getSeenInbox();
+    const fresh = (data.files || []).filter(f => !seen.has(f.id));
+    return { inboxId, files: fresh, totalInFolder: (data.files || []).length };
   }
 
   async function downloadDriveBlob(k, fileId) {
     const r = await dFetch(k, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`);
-    if (!r || !r.ok) throw new Error('Download failed');
+    if (!r || !r.ok) throw new Error('Download failed (' + (r?.status || 'net') + ')');
     return await r.blob();
   }
 
   async function archiveInboxFile(k, fileId, inboxId) {
-    const rootId = await getRootId(k);
-    const destId = await ensureFolder(k, '05_General', rootId);
-    await dFetch(k, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?addParents=${destId}&removeParents=${inboxId}`, { method: 'PATCH' });
+    markInboxSeen(fileId);
+    // Best-effort move if app owns the file; safe no-op if HP Smart created it
+    try {
+      const rootId = await getRootId(k);
+      const destId = await ensureFolder(k, '05_General', rootId);
+      await dFetch(k, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?addParents=${destId}&removeParents=${inboxId}`, { method: 'PATCH' });
+    } catch {}
   }
 
   restore();
