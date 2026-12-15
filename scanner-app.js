@@ -1,5 +1,5 @@
 import { DOMAINS, createScannerStore, parseQuickLine, normalizePriceStatus, savePhoto, readPhoto } from './scanner-store.js?v=3';
-import { createDualDrive } from './scanner-drive.js?v=3';
+import { createDualDrive } from './scanner-drive.js?v=4';
 import { createPhotoBooth } from './scanner-booth.js?v=3';
 
 const $ = id => document.getElementById(id);
@@ -329,8 +329,13 @@ async function pullPrinterInbox(vaultKey) {
       } else if (window.Tesseract) {
         try { const r = await window.Tesseract.recognize(blob, 'eng'); text = (r.data.text || '').trim(); } catch {}
       }
+      const destFolder = $('docs-dest-folder')?.value || 'General';
+      st.textContent = 'Copying ' + f.name + ' into ' + destFolder + ' on Drive...';
+      const up = await drive.uploadBlob(vaultKey, blob, f.name, destFolder);
       await drive.archiveInboxFile(vaultKey, f.id, inboxId);
-      await store.saveDoc({ id: 'doc_' + Date.now() + '_' + i, owner: vaultKey, title: f.name.replace(/\.[^.]+$/, ''), folder: '05_General', tag: 'HP-4200e', pages, text, driveId: f.id, driveLink: 'https://drive.google.com/file/d/' + f.id + '/view', date: new Date().toLocaleDateString('en-US') });
+      const finalId = up.id || f.id;
+      const finalLink = up.link || ('https://drive.google.com/file/d/' + finalId + '/view');
+      await store.saveDoc({ id: 'doc_' + Date.now() + '_' + i, owner: vaultKey, title: f.name.replace(/\.[^.]+$/, ''), folder: destFolder, tag: 'HP-4200e', pages, text, driveId: finalId, driveLink: finalLink, date: new Date().toLocaleDateString('en-US') });
     }
     st.textContent = '✅ Pulled & OCRed ' + files.length + ' HP 4200e scan(s)! Tap Push in Pack to send to Database.';
     renderDocsList(); toast('Pulled ' + files.length + ' printer scans!');
@@ -390,8 +395,9 @@ $('doc-file-in').onchange = async e => {
     let text = '', pages = 1;
     if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { const r = await ocrPdfBlob(f, m => { pr.textContent = m; }); text = r.text; pages = r.pages; }
     else if (window.Tesseract) { try { const r = await window.Tesseract.recognize(f, 'eng'); text = (r.data.text || '').trim(); } catch {} }
-    const up = drive.isConn(owner) ? await drive.uploadBlob(owner, f, f.name, '05_General') : { id: '', link: '' };
-    await store.saveDoc({ id: 'doc_' + Date.now() + '_' + i, owner, title: f.name.replace(/\.[^.]+$/, ''), folder: '05_General', tag: 'Import', pages, text, driveId: up.id, driveLink: up.link, date: new Date().toLocaleDateString('en-US') });
+    const destFolder = $('docs-dest-folder')?.value || 'General';
+    const up = drive.isConn(owner) ? await drive.uploadBlob(owner, f, f.name, destFolder) : { id: '', link: '' };
+    await store.saveDoc({ id: 'doc_' + Date.now() + '_' + i, owner, title: f.name.replace(/\.[^.]+$/, ''), folder: destFolder, tag: 'Import', pages, text, driveId: up.id, driveLink: up.link, date: new Date().toLocaleDateString('en-US') });
   }
   pr.classList.add('hidden'); renderDocsList(); toast('Imported ' + arr.length + ' doc(s)!');
 };

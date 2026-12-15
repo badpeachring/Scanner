@@ -196,6 +196,12 @@
       <div class='card cy'>
         <div class='ch'><h2>HP 4200e Printer Watch Inbox</h2></div>
         <div style='font-size:11px;color:#cbd5e1;line-height:1.45'>Point your HP 4200e <b>Scan to Google Drive</b> at a folder named <b>_Scanner_Inbox</b>. Drop stacks of paper in the feeder, then tap Pull below to auto-OCR, compact &amp; route them straight into your Database!</div>
+        <div>
+          <label class='fl'>Destination Drive Folder (For Partner Access)</label>
+          <select id='docs-dest-folder' class='fi'>
+            <option>General</option><option>Historical</option><option>Bids &amp; Specs</option><option>Diagnostics</option><option>Contracts</option><option>Receipts</option><option>Taxes &amp; Legal</option><option>Home &amp; Vehicles</option><option>Medical</option><option>Personal</option>
+          </select>
+        </div>
         <div class='g2'>
           <button id='btn-pull-work-inbox' class='btn gold'>🖨 Pull Work Inbox (TBR)</button>
           <button id='btn-pull-pers-inbox' class='btn cyan'>🖨 Pull Personal Inbox</button>
@@ -311,7 +317,7 @@
       <div class='g2'>
         <input id='st-title' class='fi' placeholder='Doc Title (auto if blank)'>
         <select id='st-folder' class='fi'>
-          <option>01_Historical</option><option>02_Bids_&amp;_Specs</option><option>03_Diagnostics</option><option>04_Contracts</option><option>05_General</option><option>Receipts</option><option>Taxes_&amp;_Legal</option>
+          <option>Historical</option><option>Bids &amp; Specs</option><option>Diagnostics</option><option>Contracts</option><option>General</option><option>Receipts</option><option>Taxes &amp; Legal</option><option>Home &amp; Vehicles</option><option>Medical</option><option>Personal</option>
         </select>
       </div>
       <input id='st-tag' class='fi' placeholder='Facility / Tag (optional)'>
@@ -339,7 +345,7 @@
 
   <script src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'></script>
   <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
-  <script type='module' src='./scanner-app.js?v=3'></script>
-  <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=3').catch(()=>{});</script>
+  <script type='module' src='./scanner-app.js?v=4'></script>
+  <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=4').catch(()=>{});</script>
 </body>
 </html>

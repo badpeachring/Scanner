@@ -154,14 +154,8 @@ export function createDualDrive({ onStatus, onAuthChange }) {
     return await r.blob();
   }
 
-  async function archiveInboxFile(k, fileId, inboxId) {
+  async function archiveInboxFile(k, fileId) {
     markInboxSeen(fileId);
-    // Best-effort move if app owns the file; safe no-op if HP Smart created it
-    try {
-      const rootId = await getRootId(k);
-      const destId = await ensureFolder(k, '05_General', rootId);
-      await dFetch(k, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?addParents=${destId}&removeParents=${inboxId}`, { method: 'PATCH' });
-    } catch {}
   }
 
   restore();
